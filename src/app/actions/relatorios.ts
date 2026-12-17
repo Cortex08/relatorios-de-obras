@@ -462,3 +462,23 @@ export async function excluirRelatorio(relatorioId: string): Promise<ResultadoRe
   revalidatePath("/relatorios");
   return { ok: true };
 }
+
+export interface ResultadoExclusaoLote {
+  total: number;
+  excluidos: number;
+  falhas: { relatorioId: string; erro: string }[];
+}
+
+/** Exclui vários relatórios; um erro em um item nunca cancela os demais. */
+export async function excluirRelatoriosLote(relatorioIds: string[]): Promise<ResultadoExclusaoLote> {
+  const falhas: { relatorioId: string; erro: string }[] = [];
+  let excluidos = 0;
+
+  for (const id of relatorioIds) {
+    const resultado = await excluirRelatorio(id);
+    if (resultado.ok) excluidos++;
+    else falhas.push({ relatorioId: id, erro: resultado.erro ?? "Erro desconhecido." });
+  }
+
+  return { total: relatorioIds.length, excluidos, falhas };
+}

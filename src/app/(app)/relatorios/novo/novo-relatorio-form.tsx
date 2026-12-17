@@ -6,6 +6,7 @@ import { GripVertical, X, UploadCloud, Gauge } from "lucide-react";
 import type { Contrato, Nucleo, Rua, TipoServico } from "@/types/db";
 import { calcularOrdemELegendas, type FotoParaOrdenar } from "@/lib/parsing/legendas";
 import { criarRelatorioComFotos } from "@/app/actions/relatorios";
+import { reconhecerEnderecoPorFoto, type SugestaoEndereco } from "@/app/actions/ia";
 
 interface FotoLocal {
   id: string;
@@ -50,6 +51,9 @@ export function NovoRelatorioForm({
   const [duplicado, setDuplicado] = useState<{ relatorioId: string; numero: string; complemento: string | null } | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
 
+  const [iaCarregando, setIaCarregando] = useState(false);
+  const [iaSugestao, setIaSugestao] = useState<SugestaoEndereco | null>(null);
+
   const nucleosFiltrados = useMemo(
     () => nucleos.filter((n) => n.contrato_id === contratoId),
     [nucleos, contratoId]
@@ -88,6 +92,28 @@ export function NovoRelatorioForm({
 
   function atualizarFoto(id: string, patch: Partial<FotoLocal>) {
     setFotos((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  }
+
+  async function reconhecerPorIa() {
+    if (fotos.length === 0) return;
+    setIaCarregando(true);
+    setIaSugestao(null);
+    const fd = new FormData();
+    fd.set("foto", fotos[0].arquivo);
+    const resultado = await reconhecerEnderecoPorFoto(fd);
+    setIaSugestao(resultado);
+    setIaCarregando(false);
+  }
+
+  function aplicarRuaSugerida() {
+    if (!iaSugestao?.rua) return;
+    const encontrada = ruasFiltradas.find((r) => r.nome.trim().toLowerCase() === iaSugestao.rua!.trim().toLowerCase());
+    if (encontrada && !ruaId) setRuaId(encontrada.id);
+  }
+
+  function aplicarNumeroSugerido() {
+    if (!iaSugestao?.numero) return;
+    if (!numero) setNumero(iaSugestao.numero);
   }
 
   function onDropReorder(indiceDestino: number) {
@@ -246,6 +272,55 @@ export function NovoRelatorioForm({
             placeholder="Hidrômetro(s), separados por vírgula"
             className="campo sm:col-span-2"
           />
+        </div>
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={reconhecerPorIa}
+            disabled={fotos.length === 0 || iaCarregando}
+            className="botao-secundario text-xs"
+          >
+            {iaCarregando ? "Analisando foto..." : "Reconhecer rua/número por IA (usa a 1ª foto)"}
+          </button>
+          {fotos.length === 0 && <p className="text-xs text-gray-400 mt-1">Envie ao menos uma foto para usar esta opção.</p>}
+
+          {iaSugestao && (
+            <div className="mt-2 rounded-lg border border-border-subtle bg-gray-50 p-3 text-xs space-y-1.5">
+              {!iaSugestao.ok ? (
+                <p className="text-red-600">{iaSugestao.erro}</p>
+              ) : (
+                <>
+                  <p className="text-gray-500">
+                    Confiança: <span className="font-medium">{iaSugestao.confianca}</span>
+                    {iaSugestao.observacao ? ` — ${iaSugestao.observacao}` : ""}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>
+                      Rua sugerida: <strong>{iaSugestao.rua ?? "não identificada"}</strong>
+                    </span>
+                    {iaSugestao.rua && !ruaId && (
+                      <button type="button" onClick={aplicarRuaSugerida} className="text-brand underline">
+                        Usar
+                      </button>
+                    )}
+                    {iaSugestao.rua && ruaId && <span className="text-gray-400">(rua já selecionada, não sobrescrita)</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>
+                      Número sugerido: <strong>{iaSugestao.numero ?? "não identificado"}</strong>
+                    </span>
+                    {iaSugestao.numero && !numero && (
+                      <button type="button" onClick={aplicarNumeroSugerido} className="text-brand underline">
+                        Usar
+                      </button>
+                    )}
+                    {iaSugestao.numero && numero && <span className="text-gray-400">(número já preenchido, não sobrescrito)</span>}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

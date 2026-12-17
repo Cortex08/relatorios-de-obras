@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { QuickAddFotos } from "./quick-add-fotos";
+import { RelatoriosTabelaCliente, type LinhaRelatorio } from "./relatorios-tabela-cliente";
 import type { Contrato, Nucleo, Rua } from "@/types/db";
 
 const POR_PAGINA = 20;
@@ -61,6 +61,44 @@ export default async function RelatoriosPage({
     return params.toString();
   }
 
+  const queryStringFiltrosAtivos = (() => {
+    const params = new URLSearchParams();
+    if (contratoFiltro) params.set("contrato", contratoFiltro);
+    if (nucleoFiltro) params.set("nucleo", nucleoFiltro);
+    if (ruaFiltro) params.set("rua", ruaFiltro);
+    if (busca) params.set("busca", busca);
+    return params.toString();
+  })();
+
+  const linhas: LinhaRelatorio[] = (data ?? []).map((r) => {
+    const rel = r as unknown as {
+      id: string;
+      numero: string;
+      complemento: string | null;
+      hidrometros: string[];
+      data_inicio: string | null;
+      data_fim: string | null;
+      contrato: { nome: string } | null;
+      nucleo: { nome: string } | null;
+      rua: { nome: string } | null;
+      tipo_servico: { nome: string } | null;
+      fotos: { count: number }[];
+    };
+    return {
+      id: rel.id,
+      numero: rel.numero,
+      complemento: rel.complemento,
+      hidrometros: rel.hidrometros ?? [],
+      data_inicio: rel.data_inicio,
+      data_fim: rel.data_fim,
+      contratoNome: rel.contrato?.nome ?? null,
+      nucleoNome: rel.nucleo?.nome ?? null,
+      ruaNome: rel.rua?.nome ?? null,
+      tipoServicoNome: rel.tipo_servico?.nome ?? null,
+      fotosCount: rel.fotos?.[0]?.count ?? 0,
+    };
+  });
+
   return (
     <div className="p-6 md:p-8 max-w-6xl mx-auto">
       <div className="flex items-center justify-between mb-1">
@@ -102,80 +140,7 @@ export default async function RelatoriosPage({
 
       {error && <p className="text-sm text-red-600">{error.message}</p>}
 
-      <div className="overflow-x-auto rounded-2xl border border-border-subtle">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border-subtle text-left text-gray-500">
-              <th className="px-4 py-2.5 font-medium">Endereço</th>
-              <th className="px-4 py-2.5 font-medium">Contrato</th>
-              <th className="px-4 py-2.5 font-medium">Núcleo</th>
-              <th className="px-4 py-2.5 font-medium">Serviço</th>
-              <th className="px-4 py-2.5 font-medium">Hidrômetro</th>
-              <th className="px-4 py-2.5 font-medium">Fotos</th>
-              <th className="px-4 py-2.5 font-medium">Período</th>
-              <th className="px-4 py-2.5 font-medium">Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data ?? []).length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
-                  Nenhum relatório encontrado.
-                </td>
-              </tr>
-            )}
-            {(data ?? []).map((r) => {
-              const rel = r as unknown as {
-                id: string;
-                numero: string;
-                complemento: string | null;
-                hidrometros: string[];
-                data_inicio: string | null;
-                data_fim: string | null;
-                contrato: { id: string; nome: string } | null;
-                nucleo: { id: string; nome: string } | null;
-                rua: { id: string; nome: string } | null;
-                tipo_servico: { id: string; nome: string } | null;
-                fotos: { count: number }[];
-              };
-              return (
-                <tr key={rel.id} className="border-b border-border-subtle last:border-0 align-top">
-                  <td className="px-4 py-3 max-w-[220px]">
-                    <p className="font-medium text-gray-800 break-words">
-                      {rel.rua?.nome}, Nº {rel.numero}
-                      {rel.complemento ? ` ${rel.complemento}` : ""}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{rel.contrato?.nome}</td>
-                  <td className="px-4 py-3 text-gray-600">{rel.nucleo?.nome}</td>
-                  <td className="px-4 py-3 text-gray-600">{rel.tipo_servico?.nome}</td>
-                  <td className="px-4 py-3 text-gray-600 max-w-[140px] break-words">
-                    {rel.hidrometros?.join(", ") || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{rel.fotos?.[0]?.count ?? 0}</td>
-                  <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
-                    {rel.data_inicio ?? "—"} {rel.data_fim ? `→ ${rel.data_fim}` : ""}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Link href={`/relatorios/${rel.id}`} className="text-brand-dark underline text-xs">
-                        Ver
-                      </Link>
-                      <QuickAddFotos relatorioId={rel.id} />
-                      <a href={`/api/relatorios/${rel.id}/pdf`} className="text-brand-dark underline text-xs">
-                        PDF
-                      </a>
-                      <a href={`/api/relatorios/${rel.id}/docx`} className="text-brand-dark underline text-xs">
-                        Word
-                      </a>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <RelatoriosTabelaCliente linhas={linhas} queryStringFiltros={queryStringFiltrosAtivos} totalFiltrado={count ?? 0} />
 
       {totalPaginas > 1 && (
         <div className="flex items-center justify-center gap-2 mt-5 text-sm">
